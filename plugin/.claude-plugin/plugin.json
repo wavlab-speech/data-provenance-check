@@ -1,0 +1,5 @@
+{
+  "name": "data-provenance",
+  "description": "Trace dataset licences and provenance to their origin before download, and block data downloads that no ALLOW provenance sheet covers.",
+  "version": "0.1.0"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "data-provenance-check",
+  "owner": {
+    "name": "WAVLab, Carnegie Mellon University"
+  },
+  "metadata": {
+    "description": "Licence and provenance checks for datasets, as a Claude Code plugin and a standalone script.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "data-provenance",
+      "source": "./plugin",
+      "description": "Trace dataset licences and provenance to their origin before download; block data downloads without an ALLOW provenance sheet."
+    }
+  ]
+}
