@@ -42,6 +42,7 @@ TEXT_FILE = re.compile(
 )
 MAX_TEXT = 1_000_000
 VERDICTS = ("ALLOW", "EXCLUDE", "UNCLEAR")
+MD_ITEMS = 40  # entries per list in the .md; the .json keeps all
 
 # Licence classes, most restrictive first: the first pattern that matches a statement decides.
 CLASSES = [
@@ -478,7 +479,9 @@ def markdown(sheet):
         ("access_mentions", "Access mentions"),
         ("related_identifiers", "Related identifiers"),
     ):
-        lines += ["", f"## {head}", ""] + ([f"- {s}" for s in sheet[key]] or ["- none"])
+        items = sheet[key]
+        more = [f"- ... {len(items) - MD_ITEMS} more in the .json"] if len(items) > MD_ITEMS else []
+        lines += ["", f"## {head}", ""] + ([f"- {s}" for s in items[:MD_ITEMS]] + more or ["- none"])
     lines += [
         "",
         "## Verdict",
