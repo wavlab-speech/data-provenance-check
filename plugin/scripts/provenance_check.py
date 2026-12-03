@@ -15,6 +15,10 @@ generators the data may come from), content mentions (speech, music, broadcast),
 the related identifiers the record declares, the record keys and the file URLs. The verdict is
 left empty: PROMPT.md says how to trace each upstream mention to its origin and decide.
 
+redistribution records whether the data may be republished (cut, resampled or mixed) in a
+public corpus: YES, YES_WITH_CONDITIONS (attribution files, notices, files to leave out), NO
+or UNCLEAR. covers --for release needs ALLOW and YES or YES_WITH_CONDITIONS.
+
 verdict records the decision in a sheet. --by names the person who made or approved it.
 DOWNLOAD_ONLY means the data may be fetched and kept with its licence manifest (to filter
 later, or for research use) but must never enter training or release lists.
@@ -47,7 +51,14 @@ MAX_TEXT = 1_000_000
 VERDICTS = ("ALLOW", "DOWNLOAD_ONLY", "EXCLUDE", "UNCLEAR")
 # Verdicts that let a download through, per purpose. DOWNLOAD_ONLY: may be fetched and kept
 # (with its per-file licence manifest) but never enters training or release lists.
-ACCEPTED = {"download": {"ALLOW", "DOWNLOAD_ONLY"}, "train": {"ALLOW"}}
+ACCEPTED = {
+    "download": {"ALLOW", "DOWNLOAD_ONLY"},
+    "train": {"ALLOW"},
+    "release": {"ALLOW"},
+}
+# Redistribution answers: may the data (cut, resampled, mixed) be republished in a public corpus?
+REDISTRIBUTION = ("YES", "YES_WITH_CONDITIONS", "NO", "UNCLEAR")
+REDISTRIBUTABLE = {"YES", "YES_WITH_CONDITIONS"}
 MD_ITEMS = 40  # entries per list in the .md; the .json keeps all
 
 # Licence classes, most restrictive first: the first pattern that matches a statement decides.
@@ -474,6 +485,10 @@ def analyse(rec, texts):
         verdict="",
         verdict_reason="",
         decided_by="",
+        redistribution="",
+        redistribution_reason="",
+        redistribution_conditions=[],
+        redistribution_by="",
         traced_upstream=[],
         pages_opened=[rec["record"]],
     )
@@ -531,6 +546,9 @@ def markdown(sheet):
         "",
         f"- verdict: {sheet['verdict'] or '(not decided)'}",
         f"- decided by: {sheet['decided_by']}",
+        f"- redistribution: {sheet.get('redistribution') or '(not decided)'}"
+        f" ({sheet.get('redistribution_by', '')}) {sheet.get('redistribution_reason', '')}",
+        *[f"  - condition: {c}" for c in sheet.get("redistribution_conditions", [])],
         f"- reason: {sheet['verdict_reason']}",
         "- traced upstream:",
         *[f"  - {t}" for t in sheet["traced_upstream"]],
@@ -594,6 +612,12 @@ def coverage(target, sheets, purpose="download"):
     if not hits:
         return False, f"{target}: no provenance sheet"
     bad = [s for s in hits if s.get("verdict") not in ACCEPTED[purpose]]
+    if purpose == "release" and not bad:
+        bad = [s for s in hits if s.get("redistribution") not in REDISTRIBUTABLE]
+        if bad:
+            s = bad[0]
+            r = s.get("redistribution") or "redistribution not decided"
+            return False, f"{target}: {r} in {s['_path']} ({s.get('redistribution_reason', '')[:120]})"
     if bad:
         s = bad[0]
         v = s.get("verdict") or "no verdict yet"
@@ -657,6 +681,24 @@ def cmd_verdict(a):
     return 0
 
 
+def cmd_redistribution(a):
+    sheet = json.loads(a.sheet.read_text())
+    if not a.reason.strip() or not a.by.strip():
+        sys.exit("redistribution needs --reason and --by")
+    if a.answer == "YES_WITH_CONDITIONS" and not a.condition:
+        sys.exit("YES_WITH_CONDITIONS needs at least one --condition")
+    sheet.update(
+        redistribution=a.answer,
+        redistribution_reason=a.reason,
+        redistribution_conditions=a.condition,
+        redistribution_by=a.by,
+    )
+    sheet["pages_opened"] = sorted(set(sheet.get("pages_opened", [])) | set(a.page))
+    write_sheet(a.sheet, sheet)
+    print(f"{a.sheet}: redistribution {a.answer}")
+    return 0
+
+
 def cmd_covers(a):
     sheets = load_sheets(sheet_dirs(a.dir))
     ok = True
@@ -691,6 +733,13 @@ def main(argv=None):
         default=[],
         help="extra key, e.g. prefix:https://host/path/",
     )
+    r = sub.add_parser("redistribution", help="record whether the data may be republished")
+    r.add_argument("sheet", type=Path)
+    r.add_argument("answer", choices=REDISTRIBUTION)
+    r.add_argument("--reason", required=True)
+    r.add_argument("--by", required=True, help="person who made or approved the decision")
+    r.add_argument("--condition", action="append", default=[], help="one condition of reuse")
+    r.add_argument("--page", action="append", default=[], help="a page opened")
     k = sub.add_parser("covers", help="exit 0 when ALLOW sheets cover every URL or key")
     k.add_argument("targets", nargs="+")
     k.add_argument(
@@ -698,11 +747,12 @@ def main(argv=None):
         dest="purpose",
         choices=sorted(ACCEPTED),
         default="download",
-        help="download: ALLOW or DOWNLOAD_ONLY; train: ALLOW only",
+        help="download: ALLOW or DOWNLOAD_ONLY; train: ALLOW; release: ALLOW and redistribution YES*",
     )
     k.add_argument("--dir", action="append", default=[])
     a = p.parse_args(argv)
-    return {"collect": cmd_collect, "verdict": cmd_verdict, "covers": cmd_covers}[
+    return {"collect": cmd_collect,
+        "redistribution": cmd_redistribution, "verdict": cmd_verdict, "covers": cmd_covers}[
         a.cmd
     ](a)
 

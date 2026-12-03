@@ -189,3 +189,20 @@ def test_download_only_is_not_for_training(tmp_path):
     assert pc.main(["verdict", str(path), "DOWNLOAD_ONLY", "--reason", "NC kept", "--by", "P"]) == 0
     assert pc.main(["covers", "zenodo:123", "--dir", str(tmp_path)]) == 0
     assert pc.main(["covers", "zenodo:123", "--for", "train", "--dir", str(tmp_path)]) == 1
+
+
+def test_release_needs_redistribution(tmp_path):
+    s = pc.analyse(record(), {})
+    path = tmp_path / "t.json"
+    pc.write_sheet(path, s)
+    pc.main(["verdict", str(path), "ALLOW", "--reason", "CC BY", "--by", "P"])
+    assert pc.main(["covers", "zenodo:123", "--for", "release", "--dir", str(tmp_path)]) == 1
+    try:
+        pc.main(["redistribution", str(path), "YES_WITH_CONDITIONS", "--reason", "CC BY", "--by", "P"])
+        raise AssertionError("expected exit")
+    except SystemExit as e:
+        assert "--condition" in str(e)
+    pc.main(["redistribution", str(path), "YES_WITH_CONDITIONS", "--reason", "CC BY",
+             "--by", "P", "--condition", "ship ATTRIBUTION"])
+    assert pc.main(["covers", "zenodo:123", "--for", "release", "--dir", str(tmp_path)]) == 0
+    assert "condition: ship ATTRIBUTION" in path.with_suffix(".md").read_text()

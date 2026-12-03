@@ -44,6 +44,9 @@ unresolved licence). `covers` exits 0 only when every URL is covered by an ALLOW
 DOWNLOAD_ONLY sheet (`covers --for train`: ALLOW only, for building training lists); call it at the top of a
 batch download script so the rule holds on clusters too, where no hook runs.
 
+Before publishing a corpus built from the data, record whether each source may be
+republished (`redistribution` subcommand, PROMPT.md 6b); `covers --for release` checks it.
+
 Sheets are searched in `--dir`, `$DATA_PROVENANCE_DIRS` (colon-separated), `./provenance`
 and `~/.data-provenance`. Keep them in the project (e.g. next to the download script) so
 others can see why a dataset was accepted.

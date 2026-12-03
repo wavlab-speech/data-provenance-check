@@ -107,6 +107,30 @@ The download hook (`hooks/download_gate.py`) and `provenance_check.py covers` le
 through when a sheet says ALLOW or DOWNLOAD_ONLY. Building a training or release list must
 call `provenance_check.py covers --for train <url or key>`, which accepts ALLOW only.
 
+## 6b. Redistribution (when the project will publish data)
+
+A licence that allows use does not always allow republishing. Answer separately: may the
+audio, cut, resampled or mixed, be republished in a public corpus, and on what conditions?
+
+- The licence itself: CC BY / CC0 / MIT / Apache allow it (with attribution and notices);
+  "research use", "do not redistribute", "available on request", "link to the original"
+  do not. Read the terms page of the distributor too, not only the licence field.
+- Per-file licences (Freesound, Wikimedia, per-contributor uploads): every republished file
+  needs its own licence and credit, and the per-file list must be complete.
+- Third-party rights inside the recording that the uploader could not license: background
+  music, radio or TV, announcements, other people's recordings replayed in the room.
+- People: identifiable voices or names, photos, video. Consent for collection does not
+  always cover republication; look for a consent or privacy statement.
+- Attribution mechanics: what exactly must be shipped (citation text, NOTICE, LICENSE copy,
+  list of changes for CC BY "indicate if changes were made").
+
+    python3 scripts/provenance_check.py redistribution provenance/<name>.json YES_WITH_CONDITIONS \
+        --reason "CC BY 4.0, own recordings" --condition "ship ATTRIBUTION with authors and DOI" \
+        --condition "drop files flagged for speech" --by "<person who decided>"
+
+`covers --for release` accepts a source only when its verdict is ALLOW and redistribution
+is YES or YES_WITH_CONDITIONS.
+
 ## 7. Report
 
 For each dataset: name, record URL, verdict, one-line reason, conditions, credits needed
