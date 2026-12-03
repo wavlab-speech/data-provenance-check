@@ -22,7 +22,7 @@ copyrighted music. This repository makes the check a routine step:
 ## Install in Claude Code
 
 ```
-/plugin marketplace add <owner>/data-provenance-check
+/plugin marketplace add wavlab-speech/data-provenance-check
 /plugin install data-provenance@data-provenance-check
 ```
 
