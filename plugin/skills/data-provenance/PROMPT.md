@@ -3,7 +3,7 @@
 Use this before downloading, adding or sharing a dataset (audio, text, images, labels,
 pretrained weights trained on data). It is written for an AI agent but works the same for a
 person. The goal is one question: **may we use and redistribute this data for the intended
-purpose, and who must be credited?** The answer is ALLOW, EXCLUDE or UNCLEAR, backed by pages
+purpose, and who must be credited?** The answer is ALLOW, DOWNLOAD_ONLY, EXCLUDE or UNCLEAR, backed by pages
 you actually opened.
 
 Never fabricate. A licence you did not read on a page you can cite does not exist. When a
@@ -94,12 +94,18 @@ creators' own recordings or a licence that already excludes the data.
   filtered out.
 - **UNCLEAR**: anything you could not establish. UNCLEAR is a valid result; it goes to a
   person, it does not become ALLOW because the data is useful.
+- **DOWNLOAD_ONLY**: the data may be fetched and kept, with its per-file licence manifest,
+  but never enters training or release lists: NC/SA data kept for research or for filtering
+  later, or UNCLEAR data a project decides to keep without resolving. Use it only when the
+  project's policy says to download broadly and filter at use; obtaining the data must
+  itself be allowed (no terms you have not accepted).
 
 `--by` names the person who made or approved the decision. An agent proposes a verdict and
 asks; it never puts a person's name on a decision that person did not make.
 
 The download hook (`hooks/download_gate.py`) and `provenance_check.py covers` let a download
-through only when a sheet says ALLOW.
+through when a sheet says ALLOW or DOWNLOAD_ONLY. Building a training or release list must
+call `provenance_check.py covers --for train <url or key>`, which accepts ALLOW only.
 
 ## 7. Report
 

@@ -16,8 +16,11 @@ the related identifiers the record declares, the record keys and the file URLs. 
 left empty: PROMPT.md says how to trace each upstream mention to its origin and decide.
 
 verdict records the decision in a sheet. --by names the person who made or approved it.
+DOWNLOAD_ONLY means the data may be fetched and kept with its licence manifest (to filter
+later, or for research use) but must never enter training or release lists.
 
-covers exits 0 when every given URL or key is covered by a sheet whose verdict is ALLOW, and 1
+covers exits 0 when every given URL or key is covered by sheets whose verdict the purpose
+accepts (--for download, the default: ALLOW or DOWNLOAD_ONLY; --for train: ALLOW only), and 1
 otherwise, printing why for each one. Download scripts call it before fetching; the Claude Code
 hook in this repository calls the same function. Sheets are searched in --dir (repeatable), then
 in $DATA_PROVENANCE_DIRS (colon-separated), ./provenance and ~/.data-provenance.
@@ -41,7 +44,10 @@ TEXT_FILE = re.compile(
     r"(^|/)(readme|licen[cs]e|copying|notice|terms|attribution)[^/]*$|\.(md|txt)$", re.I
 )
 MAX_TEXT = 1_000_000
-VERDICTS = ("ALLOW", "EXCLUDE", "UNCLEAR")
+VERDICTS = ("ALLOW", "DOWNLOAD_ONLY", "EXCLUDE", "UNCLEAR")
+# Verdicts that let a download through, per purpose. DOWNLOAD_ONLY: may be fetched and kept
+# (with its per-file licence manifest) but never enters training or release lists.
+ACCEPTED = {"download": {"ALLOW", "DOWNLOAD_ONLY"}, "train": {"ALLOW"}}
 MD_ITEMS = 40  # entries per list in the .md; the .json keeps all
 
 # Licence classes, most restrictive first: the first pattern that matches a statement decides.
@@ -578,12 +584,16 @@ def match(target, sheet):
     return any(k.startswith("prefix:") and target.startswith(k[7:]) for k in keys)
 
 
-def coverage(target, sheets):
-    """(ok, message) for one URL or key: ok only when a matching sheet says ALLOW and none says otherwise."""
+def coverage(target, sheets, purpose="download"):
+    """(ok, message) for one URL or key and a purpose ("download" or "train").
+
+    ok only when a sheet is about the target and every such sheet has a verdict that the
+    purpose accepts: ALLOW or DOWNLOAD_ONLY to download, ALLOW alone to train.
+    """
     hits = [s for s in sheets if match(target, s)]
     if not hits:
         return False, f"{target}: no provenance sheet"
-    bad = [s for s in hits if s.get("verdict") != "ALLOW"]
+    bad = [s for s in hits if s.get("verdict") not in ACCEPTED[purpose]]
     if bad:
         s = bad[0]
         v = s.get("verdict") or "no verdict yet"
@@ -591,7 +601,7 @@ def coverage(target, sheets):
             False,
             f"{target}: {v} in {s['_path']} ({s.get('verdict_reason', '')[:120]})",
         )
-    return True, f"{target}: ALLOW in {hits[0]['_path']}"
+    return True, f"{target}: {hits[0]['verdict']} in {hits[0]['_path']}"
 
 
 # ---------------------------------------------------------------- CLI
@@ -651,7 +661,7 @@ def cmd_covers(a):
     sheets = load_sheets(sheet_dirs(a.dir))
     ok = True
     for t in a.targets:
-        good, msg = coverage(t, sheets)
+        good, msg = coverage(t, sheets, a.purpose)
         ok &= good
         print(("ok   " if good else "NO   ") + msg)
     return 0 if ok else 1
@@ -683,6 +693,13 @@ def main(argv=None):
     )
     k = sub.add_parser("covers", help="exit 0 when ALLOW sheets cover every URL or key")
     k.add_argument("targets", nargs="+")
+    k.add_argument(
+        "--for",
+        dest="purpose",
+        choices=sorted(ACCEPTED),
+        default="download",
+        help="download: ALLOW or DOWNLOAD_ONLY; train: ALLOW only",
+    )
     k.add_argument("--dir", action="append", default=[])
     a = p.parse_args(argv)
     return {"collect": cmd_collect, "verdict": cmd_verdict, "covers": cmd_covers}[

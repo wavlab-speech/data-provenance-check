@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook: block a data download that no ALLOW provenance sheet covers.
+"""Claude Code PreToolUse hook: block a data download that no ALLOW or DOWNLOAD_ONLY sheet covers.
 
 Reads the hook input (JSON) on stdin. For a Bash command that downloads (wget, curl -o/-O,
 aria2c, gdown, zenodo_get, hf/huggingface-cli download --repo-type dataset, git clone, gsutil
 or aws s3 cp, rclone copy, kaggle datasets download, load_dataset/snapshot_download/
 hf_hub_download/urlretrieve in inline Python), it collects the targets: data URLs (dataset
 hosts, or paths ending in an archive or audio extension) and dataset ids. Every target must be
-covered by a sheet with verdict ALLOW (see provenance_check.py covers); otherwise the hook exits
+covered by sheets with verdict ALLOW or DOWNLOAD_ONLY (see provenance_check.py covers); otherwise the hook exits
 2 and tells the agent how to run the check. Other commands pass untouched.
 
 Sheets are looked up in $DATA_PROVENANCE_DIRS, <cwd>/provenance and ~/.data-provenance.
@@ -33,10 +33,10 @@ HF_CLI = re.compile(r"\b(?:huggingface-cli|hf)\s+download\s+([^\s]+)([^|;&]*)")
 HF_PY = re.compile(r"""(load_dataset|snapshot_download|hf_hub_download)\(\s*(?:repo_id\s*=\s*)?['"]([^'"]+)['"]([^)]*)""")
 ZENODO_GET = re.compile(r"\bzenodo_get\s+(?:-\w+\s+)*([0-9.a-z/]+)")
 HINT = (
-    "Data downloads need a provenance sheet with verdict ALLOW first.\n"
+    "Data downloads need a provenance sheet with verdict ALLOW or DOWNLOAD_ONLY first.\n"
     "1. python3 {script} collect <record URL or DOI> --dir provenance\n"
     "2. Follow {prompt}: trace each licence and upstream source to its origin, then\n"
-    "   python3 {script} verdict provenance/<name>.json ALLOW|EXCLUDE|UNCLEAR --reason ... --by <person>\n"
+    "   python3 {script} verdict provenance/<name>.json ALLOW|DOWNLOAD_ONLY|EXCLUDE|UNCLEAR --reason ... --by <person>\n"
     "   (--by is the person who decided; an agent never names a person who did not approve it)\n"
     "3. Run the download again. EXCLUDE or UNCLEAR stays blocked: ask the person in charge."
 )

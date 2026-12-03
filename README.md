@@ -13,11 +13,11 @@ copyrighted music. This repository makes the check a routine step:
   sources to trace, speech/music/broadcast mentions, access terms. Metadata and small text
   files only; no data is downloaded. Standard library only.
 - `plugin/skills/data-provenance/PROMPT.md`: the procedure that turns a sheet into a
-  verdict (ALLOW / EXCLUDE / UNCLEAR) by tracing each upstream source to its origin. Written
+  verdict (ALLOW / DOWNLOAD_ONLY / EXCLUDE / UNCLEAR) by tracing each upstream source to its origin. Written
   for an AI agent, readable by people.
 - `plugin/hooks/download_gate.py`: a Claude Code hook that blocks data downloads (wget,
   curl -o, aria2c, `hf download --repo-type dataset`, `load_dataset`, zenodo_get, gsutil,
-  aws s3, ...) that no sheet with verdict ALLOW covers.
+  aws s3, ...) that no sheet with verdict ALLOW or DOWNLOAD_ONLY covers.
 
 ## Install in Claude Code
 
@@ -39,7 +39,9 @@ python3 plugin/scripts/provenance_check.py verdict provenance/<name>.json ALLOW 
 python3 plugin/scripts/provenance_check.py covers https://zenodo.org/records/3956503/files/x.zip
 ```
 
-`covers` exits 0 only when every URL is covered by an ALLOW sheet; call it at the top of a
+DOWNLOAD_ONLY is for data that may be kept but not trained on (NC/SA kept for research, or an
+unresolved licence). `covers` exits 0 only when every URL is covered by an ALLOW or
+DOWNLOAD_ONLY sheet (`covers --for train`: ALLOW only, for building training lists); call it at the top of a
 batch download script so the rule holds on clusters too, where no hook runs.
 
 Sheets are searched in `--dir`, `$DATA_PROVENANCE_DIRS` (colon-separated), `./provenance`

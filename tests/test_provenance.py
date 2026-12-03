@@ -180,3 +180,12 @@ def test_hook_blocks_and_allows(tmp_path):
     pc.write_sheet(tmp_path / "provenance" / "t.json", s)
     assert run(cmd).returncode == 0
     assert run("ls -l").returncode == 0
+
+
+def test_download_only_is_not_for_training(tmp_path):
+    s = pc.analyse(record(), {})
+    path = tmp_path / "t.json"
+    pc.write_sheet(path, s)
+    assert pc.main(["verdict", str(path), "DOWNLOAD_ONLY", "--reason", "NC kept", "--by", "P"]) == 0
+    assert pc.main(["covers", "zenodo:123", "--dir", str(tmp_path)]) == 0
+    assert pc.main(["covers", "zenodo:123", "--for", "train", "--dir", str(tmp_path)]) == 1
