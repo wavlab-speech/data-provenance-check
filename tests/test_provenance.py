@@ -46,15 +46,23 @@ def test_classify_most_restrictive_wins():
 def test_record_keys_same_record_any_url():
     k = {"zenodo:123"}
     assert k <= set(pc.record_keys("https://zenodo.org/records/123"))
-    assert k <= set(pc.record_keys("https://zenodo.org/api/records/123/files/a.zip/content"))
+    assert k <= set(
+        pc.record_keys("https://zenodo.org/api/records/123/files/a.zip/content")
+    )
     assert k <= set(pc.record_keys("10.5281/zenodo.123"))
-    assert pc.record_keys("https://huggingface.co/datasets/Org/Set/resolve/main/x.tar") == ["hf:org/set"]
-    assert pc.record_keys("https://figshare.com/articles/dataset/name/5886532") == ["figshare:5886532"]
+    assert pc.record_keys(
+        "https://huggingface.co/datasets/Org/Set/resolve/main/x.tar"
+    ) == ["hf:org/set"]
+    assert pc.record_keys("https://figshare.com/articles/dataset/name/5886532") == [
+        "figshare:5886532"
+    ]
     assert pc.record_keys("https://example.org/x") == []
 
 
 def test_analyse_flags_conflict_and_upstream():
-    texts = {"README.md": "Clips were taken from Freesound.\nLicense: CC BY-NC 4.0.\nPeople talking in the street."}
+    texts = {
+        "README.md": "Clips were taken from Freesound.\nLicense: CC BY-NC 4.0.\nPeople talking in the street."
+    }
     s = pc.analyse(record(), texts)
     assert s["conflict"] and s["licence_classes"] == ["NC", "permissive"]
     assert any("Freesound" in x for x in s["upstream_mentions"])
@@ -74,9 +82,14 @@ def test_verdict_and_covers(tmp_path):
     pc.write_sheet(path, s)
     url = "https://zenodo.org/api/records/123/files/a.zip/content"
     assert pc.main(["covers", url, "--dir", str(tmp_path)]) == 1  # no verdict yet
-    assert pc.main(["verdict", str(path), "ALLOW", "--reason", "CC BY", "--by", "P"]) == 0
+    assert (
+        pc.main(["verdict", str(path), "ALLOW", "--reason", "CC BY", "--by", "P"]) == 0
+    )
     assert pc.main(["covers", url, "zenodo:123", "--dir", str(tmp_path)]) == 0
-    assert pc.main(["covers", "https://zenodo.org/records/999", "--dir", str(tmp_path)]) == 1
+    assert (
+        pc.main(["covers", "https://zenodo.org/records/999", "--dir", str(tmp_path)])
+        == 1
+    )
     assert "verdict: ALLOW" in path.with_suffix(".md").read_text()
     # a second sheet on the same record that says EXCLUDE wins
     s2 = dict(s, verdict="EXCLUDE", verdict_reason="NC upstream")
@@ -97,21 +110,48 @@ def test_verdict_allow_on_conflict_needs_trace(tmp_path):
 
 def test_prefix_key(tmp_path):
     s = pc.analyse(record(), {})
-    s.update(keys=["prefix:https://www.openslr.org/resources/12/"], file_urls=[], verdict="ALLOW")
+    s.update(
+        keys=["prefix:https://www.openslr.org/resources/12/"],
+        file_urls=[],
+        verdict="ALLOW",
+    )
     pc.write_sheet(tmp_path / "slr.json", s)
-    assert pc.main(["covers", "https://www.openslr.org/resources/12/dev-clean.tar.gz", "--dir", str(tmp_path)]) == 0
+    assert (
+        pc.main(
+            [
+                "covers",
+                "https://www.openslr.org/resources/12/dev-clean.tar.gz",
+                "--dir",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
 
 
 def test_hook_targets():
-    assert targets("wget https://zenodo.org/records/1/files/a.zip") == ["https://zenodo.org/records/1/files/a.zip"]
-    assert targets("curl -L -o x.tar.gz https://example.org/x.tar.gz") == ["https://example.org/x.tar.gz"]
+    assert targets("wget https://zenodo.org/records/1/files/a.zip") == [
+        "https://zenodo.org/records/1/files/a.zip"
+    ]
+    assert targets("curl -L -o x.tar.gz https://example.org/x.tar.gz") == [
+        "https://example.org/x.tar.gz"
+    ]
     assert targets("curl -s https://zenodo.org/api/records/1") == []
     assert targets("hf download Org/Set --repo-type dataset") == ["hf:org/set"]
     assert targets("hf download Org/model") == []
-    assert targets("python -c \"from datasets import load_dataset; load_dataset('Org/Set')\"") == ["hf:org/set"]
+    assert targets(
+        "python -c \"from datasets import load_dataset; load_dataset('Org/Set')\""
+    ) == ["hf:org/set"]
     assert targets("zenodo_get 10.5281/zenodo.42") == ["zenodo:42"]
     assert targets("git clone https://github.com/espnet/espnet") == []
     assert targets("pip install torch") == []
+    assert (
+        targets("curl -L -o r.md https://zenodo.org/records/1/files/README.md/content")
+        == []
+    )
+    assert (
+        targets("curl -o d.pdf https://zenodo.org/records/1/files/datasheet.pdf") == []
+    )
     assert targets("ssh host 'wget -q https://archive.org/download/item/a.flac'") == [
         "https://archive.org/download/item/a.flac"
     ]
@@ -122,9 +162,16 @@ def test_hook_blocks_and_allows(tmp_path):
     cmd = "wget https://zenodo.org/records/123/files/a.zip"
 
     def run(c):
-        inp = json.dumps({"tool_name": "Bash", "tool_input": {"command": c}, "cwd": str(tmp_path)})
-        return subprocess.run([sys.executable, str(hook)], input=inp, capture_output=True, text=True,
-                              env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+        inp = json.dumps(
+            {"tool_name": "Bash", "tool_input": {"command": c}, "cwd": str(tmp_path)}
+        )
+        return subprocess.run(
+            [sys.executable, str(hook)],
+            input=inp,
+            capture_output=True,
+            text=True,
+            env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        )
 
     r = run(cmd)
     assert r.returncode == 2 and "no provenance sheet" in r.stderr

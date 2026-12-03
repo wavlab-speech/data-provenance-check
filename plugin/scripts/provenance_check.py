@@ -89,6 +89,10 @@ ACCESS = re.compile(
     r"on request|contact the",
     re.I,
 )
+DOC_FILE = re.compile(
+    r"(^|/)(readme|licen[cs]e|copying|notice|citation|datasheet)[^/]*$|\.(md|txt|pdf|html?|cff|bib)$",
+    re.I,
+)
 DATA_EXT = re.compile(
     r"\.(zip|tar|tgz|tbz2?|txz|gz|bz2|xz|zst|7z|rar|wav|flac|mp3|ogg|opus|m4a|aac|aiff?|"
     r"sph|h5|hdf5|npy|npz|parquet|arrow|lmdb|pt)(\?|$)",
@@ -128,7 +132,10 @@ def record_keys(url):
         (r"data\.mendeley\.com/(?:public-api/)?datasets/([a-z0-9]+)", "mendeley"),
         (r"huggingface\.co/(?:api/)?datasets/([^/?#]+/[^/?#]+)", "hf"),
         (r"archive\.org/(?:details|download|metadata)/([^/?#]+)", "ia"),
-        (r"(?:github\.com|raw\.githubusercontent\.com|api\.github\.com/repos)/([^/?#]+/[^/?#]+)", "gh"),
+        (
+            r"(?:github\.com|raw\.githubusercontent\.com|api\.github\.com/repos)/([^/?#]+/[^/?#]+)",
+            "gh",
+        ),
     ]
     for pat, name in pats:
         m = re.search(pat, u)
@@ -140,6 +147,8 @@ def record_keys(url):
 def is_data_url(url):
     """True when a URL is on a dataset host or names a data file (archive or audio)."""
     path = urllib.parse.urlsplit(url).path
+    if DOC_FILE.search(path.removesuffix("/content")):
+        return False  # documentation is read during the check itself
     return bool(
         DATA_EXT.search(path)
         or re.search(
@@ -158,7 +167,9 @@ def http(url, as_json=True, limit=None):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=60) as r:
         data = r.read(limit) if limit else r.read()
-        return (json.loads(data) if as_json else data.decode("utf-8", "replace")), r.geturl()
+        return (
+            json.loads(data) if as_json else data.decode("utf-8", "replace")
+        ), r.geturl()
 
 
 def strip_html(s):
@@ -231,19 +242,28 @@ def rec_mendeley(url):
     try:
         for f in http(f"{base}/files?folder_id=root&version={ver}")[0]:
             c = f.get("content_details", {})
-            files.append((f["filename"], c.get("download_url", ""), int(c.get("size", 0))))
+            files.append(
+                (f["filename"], c.get("download_url", ""), int(c.get("size", 0)))
+            )
     except Exception:  # noqa: BLE001 - the file list is optional evidence
         pass
     lic = d.get("data_licence") or {}
     return dict(
         host="mendeley",
         record=f"https://data.mendeley.com/datasets/{ds}/{ver}",
-        doi=(d.get("doi") or {}).get("id", "") if isinstance(d.get("doi"), dict) else "",
+        doi=(
+            (d.get("doi") or {}).get("id", "") if isinstance(d.get("doi"), dict) else ""
+        ),
         title=d.get("name", ""),
         creators=[c.get("name", "") for c in d.get("contributors", [])],
         date=d.get("publish_date", ""),
         description=strip_html(d.get("description")),
-        licences=[("record licence field", lic.get("short_name") or lic.get("full_name") or "")],
+        licences=[
+            (
+                "record licence field",
+                lic.get("short_name") or lic.get("full_name") or "",
+            )
+        ],
         access="open",
         related=[str(x) for x in d.get("related_links", [])],
         files=files,
@@ -268,7 +288,10 @@ def rec_hf(url):
     d, _ = http(f"https://huggingface.co/api/datasets/{repo}")
     card = d.get("cardData") or {}
     base = f"https://huggingface.co/datasets/{repo}/resolve/main/"
-    files = [(f["path"], base + urllib.parse.quote(f["path"]), f.get("size", 0)) for f in hf_tree(repo)]
+    files = [
+        (f["path"], base + urllib.parse.quote(f["path"]), f.get("size", 0))
+        for f in hf_tree(repo)
+    ]
     return dict(
         host="huggingface",
         record=f"https://huggingface.co/datasets/{repo}",
@@ -285,7 +308,9 @@ def rec_hf(url):
 
 
 def rec_archive(url):
-    item = re.search(r"archive\.org/(?:details|download|metadata)/([^/?#]+)", url).group(1)
+    item = re.search(
+        r"archive\.org/(?:details|download|metadata)/([^/?#]+)", url
+    ).group(1)
     d, _ = http(f"https://archive.org/metadata/{item}")
     m = d.get("metadata", {})
     files = [
@@ -315,7 +340,9 @@ def rec_archive(url):
 
 
 def rec_github(url):
-    repo = re.search(r"github\.com/([^/?#]+/[^/?#]+)", url).group(1).removesuffix(".git")
+    repo = (
+        re.search(r"github\.com/([^/?#]+/[^/?#]+)", url).group(1).removesuffix(".git")
+    )
     d, _ = http(f"https://api.github.com/repos/{repo}")
     lic = (d.get("license") or {}).get("spdx_id", "")
     branch = d.get("default_branch", "main")
@@ -367,7 +394,9 @@ def read_texts(rec):
         if TEXT_FILE.search(name) and (size or 0) <= MAX_TEXT:
             try:
                 out[name] = http(url, as_json=False, limit=MAX_TEXT)[0]
-            except Exception:  # noqa: BLE001 - e.g. a README name the repo does not have
+            except (
+                Exception
+            ):  # noqa: BLE001 - e.g. a README name the repo does not have
                 continue
     return out
 
@@ -396,7 +425,9 @@ def sentences(text, pattern):
 
 def analyse(rec, texts):
     """Evidence sheet (a dict) of one record and the text files read from it."""
-    statements = [(where, s) for where, s in rec["licences"] if s and s not in ("{}", "None")]
+    statements = [
+        (where, s) for where, s in rec["licences"] if s and s not in ("{}", "None")
+    ]
     for s in sentences(rec["description"], LICENCE_WORDS):
         statements.append(("record description", s))
     for name, text in texts.items():
@@ -470,9 +501,9 @@ def markdown(sheet):
         "## Licence statements",
         "",
     ]
-    lines += [f"- [{x['cls']}] {x['where']}: {x['text']}" for x in sheet["licence_statements"]] or [
-        "- none"
-    ]
+    lines += [
+        f"- [{x['cls']}] {x['where']}: {x['text']}" for x in sheet["licence_statements"]
+    ] or ["- none"]
     for key, head in (
         ("upstream_mentions", "Upstream mentions (trace each one)"),
         ("content_mentions", "Content mentions"),
@@ -480,8 +511,14 @@ def markdown(sheet):
         ("related_identifiers", "Related identifiers"),
     ):
         items = sheet[key]
-        more = [f"- ... {len(items) - MD_ITEMS} more in the .json"] if len(items) > MD_ITEMS else []
-        lines += ["", f"## {head}", ""] + ([f"- {s}" for s in items[:MD_ITEMS]] + more or ["- none"])
+        more = (
+            [f"- ... {len(items) - MD_ITEMS} more in the .json"]
+            if len(items) > MD_ITEMS
+            else []
+        )
+        lines += ["", f"## {head}", ""] + (
+            [f"- {s}" for s in items[:MD_ITEMS]] + more or ["- none"]
+        )
     lines += [
         "",
         "## Verdict",
@@ -507,7 +544,9 @@ def write_sheet(path_json, sheet):
 
 def sheet_dirs(extra=(), cwd=None):
     dirs = [Path(d) for d in extra]
-    dirs += [Path(d) for d in os.environ.get("DATA_PROVENANCE_DIRS", "").split(":") if d]
+    dirs += [
+        Path(d) for d in os.environ.get("DATA_PROVENANCE_DIRS", "").split(":") if d
+    ]
     dirs += [Path(cwd or ".") / "provenance", Path.home() / ".data-provenance"]
     return [d for d in dirs if d.is_dir()]
 
@@ -531,7 +570,9 @@ def match(target, sheet):
     if target in sheet.get("file_urls", []):
         return True
     keys = set(sheet.get("keys", []))
-    tkeys = set(record_keys(target)) | ({target.lower()} if re.match(r"^\w+:[^/]", target) else set())
+    tkeys = set(record_keys(target)) | (
+        {target.lower()} if re.match(r"^\w+:[^/]", target) else set()
+    )
     if keys & tkeys:
         return True
     return any(k.startswith("prefix:") and target.startswith(k[7:]) for k in keys)
@@ -546,7 +587,10 @@ def coverage(target, sheets):
     if bad:
         s = bad[0]
         v = s.get("verdict") or "no verdict yet"
-        return False, f"{target}: {v} in {s['_path']} ({s.get('verdict_reason', '')[:120]})"
+        return (
+            False,
+            f"{target}: {v} in {s['_path']} ({s.get('verdict_reason', '')[:120]})",
+        )
     return True, f"{target}: ALLOW in {hits[0]['_path']}"
 
 
@@ -574,7 +618,9 @@ def cmd_collect(a):
             old = json.loads(path.read_text())
             for k in ("verdict", "verdict_reason", "decided_by", "traced_upstream"):
                 sheet[k] = old.get(k, sheet[k])
-            sheet["pages_opened"] = sorted(set(old.get("pages_opened", [])) | set(sheet["pages_opened"]))
+            sheet["pages_opened"] = sorted(
+                set(old.get("pages_opened", [])) | set(sheet["pages_opened"])
+            )
         write_sheet(path, sheet)
         print(f"{path.with_suffix('.md')}: {'; '.join(flags(sheet)) or 'no flags'}")
     return 1 if failed else 0
@@ -584,8 +630,14 @@ def cmd_verdict(a):
     sheet = json.loads(a.sheet.read_text())
     if not a.reason.strip() or not a.by.strip():
         sys.exit("verdict needs --reason and --by")
-    if a.verdict == "ALLOW" and (sheet.get("conflict") or sheet.get("no_licence")) and not a.traced:
-        sys.exit("ALLOW on a sheet with a conflict or no licence needs --traced saying how it was resolved")
+    if (
+        a.verdict == "ALLOW"
+        and (sheet.get("conflict") or sheet.get("no_licence"))
+        and not a.traced
+    ):
+        sys.exit(
+            "ALLOW on a sheet with a conflict or no licence needs --traced saying how it was resolved"
+        )
     sheet.update(verdict=a.verdict, verdict_reason=a.reason, decided_by=a.by)
     sheet["traced_upstream"] = sheet.get("traced_upstream", []) + a.traced
     sheet["pages_opened"] = sorted(set(sheet.get("pages_opened", [])) | set(a.page))
@@ -616,15 +668,26 @@ def main(argv=None):
     v.add_argument("sheet", type=Path)
     v.add_argument("verdict", choices=VERDICTS)
     v.add_argument("--reason", required=True)
-    v.add_argument("--by", required=True, help="person who made or approved the decision")
-    v.add_argument("--traced", action="append", default=[], help="one traced upstream step")
+    v.add_argument(
+        "--by", required=True, help="person who made or approved the decision"
+    )
+    v.add_argument(
+        "--traced", action="append", default=[], help="one traced upstream step"
+    )
     v.add_argument("--page", action="append", default=[], help="a page opened")
-    v.add_argument("--key", action="append", default=[], help="extra key, e.g. prefix:https://host/path/")
+    v.add_argument(
+        "--key",
+        action="append",
+        default=[],
+        help="extra key, e.g. prefix:https://host/path/",
+    )
     k = sub.add_parser("covers", help="exit 0 when ALLOW sheets cover every URL or key")
     k.add_argument("targets", nargs="+")
     k.add_argument("--dir", action="append", default=[])
     a = p.parse_args(argv)
-    return {"collect": cmd_collect, "verdict": cmd_verdict, "covers": cmd_covers}[a.cmd](a)
+    return {"collect": cmd_collect, "verdict": cmd_verdict, "covers": cmd_covers}[
+        a.cmd
+    ](a)
 
 
 if __name__ == "__main__":
